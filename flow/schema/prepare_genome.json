@@ -1,0 +1,105 @@
+{
+    "inputs": [
+        {
+            "name": "File options",
+            "description": "Files needed to build the genome.",
+            "from_fileset": true,
+            "fileset_requires_organism": true,
+            "params": {
+                "fasta": {
+                    "name": "FASTA",
+                    "type": "data",
+                    "pattern": "^\\S+\\.fn?a(sta)?(\\.gz)?$",
+                    "fileset_pattern": "fasta",
+                    "required": true,
+                    "description": "A raw genome FASTA file."
+                },
+                "additional_fasta": {
+                    "name": "Additional FASTA",
+                    "type": "data",
+                    "required": false,
+                    "description": "FASTA file to concatenate to genome FASTA file e.g. containing spike-in sequences."
+                },
+                "transcript_fasta": {
+                    "name": "Transcript FASTA",
+                    "type": "data",
+                    "required": false,
+                    "description": "Path to FASTA transcriptome file."
+                },
+                "gtf": {
+                    "name": "GTF",
+                    "type": "data",
+                    "pattern": "^\\S+\\.gtf(\\.gz)?$",
+                    "fileset_pattern": "^\\S+\\.gtf(\\.gz)?$",
+                    "required": true,
+                    "description": "An annotation for the genome."
+                },
+                "gencode": {
+                    "name": "Is Gencode",
+                    "type": "boolean",
+                    "default": "false",
+                    "required": false,
+                    "description": "If your GTF file is in GENCODE format and you would like to run Salmon i.e. `--pseudo_aligner salmon`, you will need to provide this parameter in order to build the Salmon index appropriately."
+                },
+                "featurecounts_group_type": {
+                    "name": "Feature counts group type",
+                    "type": "string",
+                    "default": "gene_biotype",
+                    "required": true,
+                    "description": "If additional fasta file is provided and gencode is false, then this is the biotype value to use when appending entries to GTF file"
+                },
+                "save_reference": {
+                    "name": "Save Reference",
+                    "type": "hidden",
+                    "default": "true",
+                    "required": true,
+                    "description": "."
+                }
+            }
+        }
+    ],
+    "outputs": [
+        {
+            "name": "Gene BED annotation",
+            "description": "An annotation of the genome's genes, generated from the GTF.",
+            "process": "EAUTILS_GTF2BED",
+            "filetype": "bed"
+        },
+        {
+            "name": "Transcripts Fasta",
+            "description": "A subset of the genome's overall fasta containing transcript sequences only.",
+            "process": "MAKE_TRANSCRIPTS_FASTA",
+            "filetype": "fa"
+        },
+        {
+            "name": "STAR Index",
+            "description": "A genome index which STAR can align reads to.",
+            "process": "STAR_GENOMEGENERATE",
+            "filetype": ""
+        },
+        {
+            "name": "RSEM Index",
+            "description": "A genome index which RSEM can align reads to.",
+            "process": "RSEM_PREPAREREFERENCE_GENOME",
+            "filetype": ""
+        },
+        {
+            "name": "Salmon Index",
+            "description": "A genome index which Salmon can align reads to.",
+            "process": "SALMON_INDEX",
+            "filetype": ""
+        },
+        {
+            "name": "HISAT2 Index",
+            "description": "A genome index which HISAT2 can align reads to.",
+            "process": "HISAT2_BUILD",
+            "filetype": ""
+        },
+        {
+            "name": "HISAT2 Splicesites",
+            "description": "Splice sites extracted from the GTF, used by HISAT2.",
+            "process": "HISAT2_EXTRACTSPLICESITES",
+            "filetype": "txt"
+        }
+    ]
+}
