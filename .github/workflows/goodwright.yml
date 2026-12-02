@@ -35,8 +35,32 @@ jobs:
         run: |
           nextflow config -profile test,docker ${GITHUB_WORKSPACE} > resolved.config
           grep -E "publish_dir_mode *= *'symlink'" resolved.config
-          grep -A4 "withName:TRIMGALORE'* *{" resolved.config
-          grep -A4 "withName:SORTMERNA'* *{" resolved.config
+          grep -F -A4 "withName:.*:TRIMGALORE" resolved.config
+          grep -F -A6 "withName:.*:SORTMERNA" resolved.config
+
+  check-resources:
+    name: Requested resources in a stub run (Nextflow 25.10.4)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out pipeline code
+        uses: actions/checkout@v4
+
+      - name: Install Nextflow
+        uses: nf-core/setup-nextflow@v2
+        with:
+          version: "25.10.4"
+
+      - name: Stub run with SortMeRNA rRNA removal
+        run: |
+          nextflow run ${GITHUB_WORKSPACE}/main.nf -profile test,docker -stub -c ./flow/conf/test_resources.config --remove_ribo_rna --outdir ./results
+
+      - name: Requests of TRIMGALORE and SORTMERNA are the ones in flow/conf/resources.config
+        run: |
+          trace=$(ls results/pipeline_info/execution_trace_*.txt)
+          # columns: task_id name status exit attempt cpus memory time
+          cut -f2,6,7,8 "$trace" | sed -E 's/ \([^\t]*\)//' | sort -u | column -t -s $'\t'
+          awk -F'\t' '$2 ~ /:TRIMGALORE \(/ { n++; if ($6 != 4 || $7 != "4 GB") bad++ } END { exit !(n > 0 && bad == 0) }' "$trace"
+          awk -F'\t' '$2 ~ /:SORTMERNA \(/ { n++; if ($6 != 6 || $7 != "36 GB") bad++ } END { exit !(n > 0 && bad == 0) }' "$trace"
 
   test-prepare-genome:
     name: Run prepare-genome wrapper (Nextflow ${{ matrix.NXF_VER }})
