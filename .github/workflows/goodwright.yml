@@ -60,7 +60,7 @@ jobs:
           trace=$(ls results/pipeline_info/execution_trace_*.txt)
           # columns: task_id name status exit attempt cpus memory time
           cut -f2,6,7,8 "$trace" | sed -E 's/ \([^\t]*\)//' | sort -u | column -t -s $'\t'
-          awk -F'\t' '$2 ~ /:TRIMGALORE \(/ { n++; if ($6 != 2 || $7 != "4 GB") bad++ } END { exit !(n > 0 && bad == 0) }' "$trace"
+          awk -F'\t' '$2 ~ /:TRIMGALORE \(/ { n++; if ($6 != 1 || $7 != "4 GB") bad++ } END { exit !(n > 0 && bad == 0) }' "$trace"
           awk -F'\t' '$2 ~ /:SORTMERNA \(/ { n++; if ($6 != 6 || $7 != "36 GB") bad++ } END { exit !(n > 0 && bad == 0) }' "$trace"
 
   test-prepare-genome:
@@ -137,7 +137,11 @@ jobs:
           trace=$(ls results/pipeline_info/execution_trace_*.txt)
           # columns: task_id name status exit attempt cpus memory time
           cut -f2,6,7 "$trace" | sed -E 's/ \([^\t]*\)//' | sort -u | column -t -s $'\t'
-          awk -F'\t' '$2 ~ /:TRIMGALORE \(/ { n++; if ($6 != 2) bad++ } END { exit !(n > 0 && bad == 0) }' "$trace"
+          awk -F'\t' '$2 ~ /:TRIMGALORE \(/ { n++; if ($6 != 1) bad++ } END { exit !(n > 0 && bad == 0) }' "$trace"
+          awk -F'\t' '$2 ~ /:SAMTOOLS_SORT \(/ { n++; if ($6 != 2 || $7 != "12 GB") bad++ } END { exit !(n > 0 && bad == 0) }' "$trace"
+          awk -F'\t' '$2 ~ /:SAMTOOLS_SORT_QUALIMAP \(/ { n++; if ($6 != 3 || $7 != "12 GB") bad++ } END { exit !(n > 0 && bad == 0) }' "$trace"
+          awk -F'\t' '$2 ~ /:SUBREAD_FEATURECOUNTS \(/ { n++; if ($6 != 2 || $7 != "12 GB") bad++ } END { exit !(n > 0 && bad == 0) }' "$trace"
+          awk -F'\t' '$2 ~ /:SAMTOOLS_VIEW_BOWTIE2 \(/ { n++; if ($6 != 1) bad++ } END { exit !(n > 0 && bad == 0) }' "$trace"
           awk -F'\t' '$2 ~ /:PICARD_MARKDUPLICATES \(/ { n++; if ($6 != 2) bad++ } END { exit !(n > 0 && bad == 0) }' "$trace"
           awk -F'\t' '$2 ~ /:QUALIMAP_RNASEQ \(/ { n++; if ($6 != 2) bad++ } END { exit !(n > 0 && bad == 0) }' "$trace"
           awk -F'\t' '$2 ~ /:RSEQC_READDISTRIBUTION \(/ { n++; if ($6 != 1 || $7 != "6 GB") bad++ } END { exit !(n > 0 && bad == 0) }' "$trace"
