@@ -60,7 +60,7 @@ jobs:
           trace=$(ls results/pipeline_info/execution_trace_*.txt)
           # columns: task_id name status exit attempt cpus memory time
           cut -f2,6,7,8 "$trace" | sed -E 's/ \([^\t]*\)//' | sort -u | column -t -s $'\t'
-          awk -F'\t' '$2 ~ /:TRIMGALORE \(/ { n++; if ($6 != 4 || $7 != "4 GB") bad++ } END { exit !(n > 0 && bad == 0) }' "$trace"
+          awk -F'\t' '$2 ~ /:TRIMGALORE \(/ { n++; if ($6 != 2 || $7 != "4 GB") bad++ } END { exit !(n > 0 && bad == 0) }' "$trace"
           awk -F'\t' '$2 ~ /:SORTMERNA \(/ { n++; if ($6 != 6 || $7 != "36 GB") bad++ } END { exit !(n > 0 && bad == 0) }' "$trace"
 
   test-prepare-genome:
@@ -114,7 +114,7 @@ jobs:
 
       - name: Run pipeline with test data
         run: |
-          nextflow run ${GITHUB_WORKSPACE}/main.nf -profile test,docker --remove_ribo_rna --ribo_removal_tool bowtie2 --save_reference --outdir ./results
+          nextflow run ${GITHUB_WORKSPACE}/main.nf -profile test,docker -c ./flow/conf/test_trace.config --remove_ribo_rna --ribo_removal_tool bowtie2 --save_reference --outdir ./results
 
       - name: Outputs named in flow/schema/rnaseq.json were produced
         run: |
@@ -129,6 +129,19 @@ jobs:
           ls results/bowtie2_rrna/*.log
           # The Flow layer publishes outputs as symlinks into the work directory
           test -L results/star_salmon/salmon.merged.gene_tpm.tsv
+
+      # The test profile caps every request at 4 CPUs and 15 GB, so only CPU requests below 4
+      # can be told apart from the upstream ones (6) here.
+      - name: QC steps request the CPUs set in flow/conf/resources.config
+        run: |
+          trace=$(ls results/pipeline_info/execution_trace_*.txt)
+          # columns: task_id name status exit attempt cpus memory time
+          cut -f2,6,7 "$trace" | sed -E 's/ \([^\t]*\)//' | sort -u | column -t -s $'\t'
+          awk -F'\t' '$2 ~ /:TRIMGALORE \(/ { n++; if ($6 != 2) bad++ } END { exit !(n > 0 && bad == 0) }' "$trace"
+          awk -F'\t' '$2 ~ /:PICARD_MARKDUPLICATES \(/ { n++; if ($6 != 2) bad++ } END { exit !(n > 0 && bad == 0) }' "$trace"
+          awk -F'\t' '$2 ~ /:QUALIMAP_RNASEQ \(/ { n++; if ($6 != 2) bad++ } END { exit !(n > 0 && bad == 0) }' "$trace"
+          awk -F'\t' '$2 ~ /:RSEQC_READDISTRIBUTION \(/ { n++; if ($6 != 1 || $7 != "6 GB") bad++ } END { exit !(n > 0 && bad == 0) }' "$trace"
+          awk -F'\t' '$2 ~ /:RSEQC_INFEREXPERIMENT \(/ { n++; if ($6 != 2 || $7 != "6 GB") bad++ } END { exit !(n > 0 && bad == 0) }' "$trace"
 
       # --bowtie2_rrna_index is backported from a later nf-core/rnaseq release
       - name: Run again with the Bowtie2 rRNA index built above
