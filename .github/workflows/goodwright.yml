@@ -106,5 +106,5 @@ jobs:
           ls results/star_salmon/salmon.merged.gene.SummarizedExperiment.rds
           ls results/star_salmon/salmon.merged.transcript.SummarizedExperiment.rds
           ls results/bowtie2_rrna/*.log
-          # Flow relies on outputs being published as symlinks into the work directory
+          # The Flow layer publishes outputs as symlinks into the work directory
           test -L results/star_salmon/salmon.merged.gene_tpm.tsv
