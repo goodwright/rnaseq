@@ -474,6 +474,18 @@
                     "description": "Skip bigWig file creation.",
                     "type": "boolean"
                 },
+                "bigwig_unique_reads": {
+                    "name": "Bigwigs from unique reads only",
+                    "description": "Make the bigWig files from uniquely mapped reads only, the way ENCODE makes its 'signal of unique reads' tracks. Turn off for coverage of all alignments, including multi-mapped reads.",
+                    "type": "boolean",
+                    "default": true
+                },
+                "bigwig_normalise": {
+                    "name": "Normalised bigwigs",
+                    "description": "With unique-read bigWigs, also write a copy of each scaled to 1 million reads of 100 nt ('.unique.norm' in the file name).",
+                    "type": "boolean",
+                    "default": true
+                },
                 "skip_stringtie": {
                     "name": "Skip stringtie",
                     "description": "Skip StringTie.",
@@ -550,20 +562,20 @@
             "process": "MULTIQC"
         },
         {
-            "name": "Normalised bigwig fwd",
-            "description": "Genome-wide coverage bigwig to be viewed in genome browser. Contains reads mapping to fwd strand.",
+            "name": "Bigwig forward strand",
+            "description": "Genome-wide coverage bigwig to be viewed in genome browser. Contains reads mapping to fwd strand. With unique-read bigWigs on, '.unique' files hold read counts of uniquely mapped reads and '.unique.norm' files the same scaled to 1 million reads of 100 nt.",
             "filetype": "bigWig",
             "process": "BEDGRAPH_BEDCLIP_BEDGRAPHTOBIGWIG_FORWARD:UCSC_BEDGRAPHTOBIGWIG"
         },
         {
-            "name": "Normalised bigwig rev",
-            "description": "Genome-wide coverage bigwig to be viewed in genome browser. Contains reads mapping to rev strand.",
+            "name": "Bigwig reverse strand",
+            "description": "Genome-wide coverage bigwig to be viewed in genome browser. Contains reads mapping to rev strand. With unique-read bigWigs on, '.unique' files hold read counts of uniquely mapped reads and '.unique.norm' files the same scaled to 1 million reads of 100 nt.",
             "filetype": "bigWig",
             "process": "BEDGRAPH_BEDCLIP_BEDGRAPHTOBIGWIG_REVERSE:UCSC_BEDGRAPHTOBIGWIG"
         },
         {
             "name": "Bigwig both strands",
-            "description": "Genome-wide coverage bigwig to be viewed in genome browser. Contains reads mapping to either strand.",
+            "description": "Genome-wide coverage bigwig to be viewed in genome browser. Contains reads mapping to either strand. With unique-read bigWigs on, '.unique' files hold read counts of uniquely mapped reads and '.unique.norm' files the same scaled to 1 million reads of 100 nt.",
             "filetype": "bigWig",
             "process": "BEDGRAPH_BEDCLIP_BEDGRAPHTOBIGWIG_COMBINED:UCSC_BEDGRAPHTOBIGWIG"
         },

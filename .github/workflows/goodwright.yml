@@ -156,3 +156,15 @@ jobs:
           if grep -q ":FASTQ_REMOVE_RRNA:BOWTIE2_BUILD" "$trace"; then echo "the index was rebuilt"; exit 1; fi
           grep ":FASTQ_REMOVE_RRNA:BOWTIE2_ALIGN" "$trace" | grep -q COMPLETED
           ls results_prebuilt/bowtie2_rrna/*.log
+
+      # Flow: bigWigs from uniquely mapped reads (STAR signal), raw and normalised
+      - name: Run again with unique-read bigWigs
+        run: |
+          nextflow run ${GITHUB_WORKSPACE}/main.nf -profile test,docker -resume -c ./flow/conf/test_trace.config --remove_ribo_rna --ribo_removal_tool bowtie2 --save_reference --bigwig_unique_reads --bigwig_normalise --outdir ./results_unique
+
+      - name: Unique-read bigWigs have the right strands and scale
+        run: |
+          ls -l results_unique/star_salmon/bigwig/
+          cat results_unique/star_salmon/bigwig/*.unique.norm_factor.tsv
+          python3 -m pip install --quiet pyBigWig numpy
+          python3 flow/tests/check_unique_bigwigs.py results/star_salmon/bigwig results_unique/star_salmon/bigwig

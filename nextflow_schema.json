@@ -786,6 +786,18 @@
                     "fa_icon": "fas fa-fast-forward",
                     "description": "Skip bigWig file creation."
                 },
+                "bigwig_unique_reads": {
+                    "type": "boolean",
+                    "fa_icon": "fas fa-chart-area",
+                    "description": "Make the bigWig files from uniquely mapped reads only.",
+                    "help_text": "Coverage is then computed with STAR (`--runMode inputAlignmentsFromBAM --outWigType bedGraph`), the way the ENCODE RNA-seq pipeline makes its 'signal of unique reads' tracks, instead of with BEDTools on all alignments. File names carry `.unique`."
+                },
+                "bigwig_normalise": {
+                    "type": "boolean",
+                    "fa_icon": "fas fa-chart-area",
+                    "description": "With `--bigwig_unique_reads`, also write bigWig files scaled to 1 million reads of 100 nt.",
+                    "help_text": "The signal of both strands together then sums to 1e8. File names carry `.unique.norm`; the factor applied is written to `<sample>.unique.norm_factor.tsv`."
+                },
                 "skip_stringtie": {
                     "type": "boolean",
                     "fa_icon": "fas fa-fast-forward",

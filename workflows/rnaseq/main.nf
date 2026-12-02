@@ -43,6 +43,7 @@ include { SYLPHTAX_TAXPROF           } from '../../modules/nf-core/sylphtax/taxp
 include { BEDTOOLS_GENOMECOV as BEDTOOLS_GENOMECOV_FW          } from '../../modules/nf-core/bedtools/genomecov'
 include { BEDTOOLS_GENOMECOV as BEDTOOLS_GENOMECOV_REV         } from '../../modules/nf-core/bedtools/genomecov'
 include { BEDTOOLS_GENOMECOV as BEDTOOLS_GENOMECOV_COMBINED    } from '../../modules/nf-core/bedtools/genomecov'
+include { STAR_SIGNAL_UNIQUE                                   } from '../../modules/local/star_signal_unique'
 include { SAMTOOLS_INDEX                                       } from '../../modules/nf-core/samtools/index'
 
 //
@@ -655,44 +656,68 @@ workflow RNASEQ {
     //
     if (!params.skip_bigwig) {
 
-        ch_genomecov_input = ch_genome_bam.map { meta, bam -> [ meta, bam, 1 ] }
+        def ch_bedgraph_forward  = channel.empty()
+        def ch_bedgraph_reverse  = channel.empty()
+        def ch_bedgraph_combined = channel.empty()
 
-        ch_genomecov_input_stranded = ch_genomecov_input.filter { meta, _bam, _scale -> meta.strandedness in ['forward', 'reverse'] }
+        if (params.bigwig_unique_reads) {
+            //
+            // Flow: coverage of uniquely mapped reads only (STAR signal, as ENCODE's
+            // "signal of unique reads"), with an optional copy normalised to 1 million
+            // reads of 100 nt. File names carry '.unique' and '.unique.norm'.
+            //
+            STAR_SIGNAL_UNIQUE (
+                ch_genome_bam,
+                params.bigwig_normalise
+            )
+            def uniq = { meta, bedgraph -> [ meta + [ id: "${meta.id}.unique" ], bedgraph ] }
+            def norm = { meta, bedgraph -> [ meta + [ id: "${meta.id}.unique.norm" ], bedgraph ] }
+            ch_bedgraph_forward  = STAR_SIGNAL_UNIQUE.out.forward.map(uniq).mix(STAR_SIGNAL_UNIQUE.out.norm_forward.map(norm))
+            ch_bedgraph_reverse  = STAR_SIGNAL_UNIQUE.out.reverse.map(uniq).mix(STAR_SIGNAL_UNIQUE.out.norm_reverse.map(norm))
+            ch_bedgraph_combined = STAR_SIGNAL_UNIQUE.out.combined.map(uniq).mix(STAR_SIGNAL_UNIQUE.out.norm_combined.map(norm))
+        } else {
+            ch_genomecov_input = ch_genome_bam.map { meta, bam -> [ meta, bam, 1 ] }
 
-        BEDTOOLS_GENOMECOV_FW (
-            ch_genomecov_input_stranded,
-            [],
-            'bedGraph',
-            true
-        )
-        BEDTOOLS_GENOMECOV_REV (
-            ch_genomecov_input_stranded,
-            [],
-            'bedGraph',
-            true
-        )
-        BEDTOOLS_GENOMECOV_COMBINED (
-            ch_genomecov_input,
-            [],
-            'bedGraph',
-            true
-        )
+            ch_genomecov_input_stranded = ch_genomecov_input.filter { meta, _bam, _scale -> meta.strandedness in ['forward', 'reverse'] }
+
+            BEDTOOLS_GENOMECOV_FW (
+                ch_genomecov_input_stranded,
+                [],
+                'bedGraph',
+                true
+            )
+            BEDTOOLS_GENOMECOV_REV (
+                ch_genomecov_input_stranded,
+                [],
+                'bedGraph',
+                true
+            )
+            BEDTOOLS_GENOMECOV_COMBINED (
+                ch_genomecov_input,
+                [],
+                'bedGraph',
+                true
+            )
+            ch_bedgraph_forward  = BEDTOOLS_GENOMECOV_FW.out.genomecov
+            ch_bedgraph_reverse  = BEDTOOLS_GENOMECOV_REV.out.genomecov
+            ch_bedgraph_combined = BEDTOOLS_GENOMECOV_COMBINED.out.genomecov
+        }
 
         //
         // SUBWORKFLOW: Convert bedGraph to bigWig
         //
         BEDGRAPH_BEDCLIP_BEDGRAPHTOBIGWIG_FORWARD (
-            BEDTOOLS_GENOMECOV_FW.out.genomecov,
+            ch_bedgraph_forward,
             ch_chrom_sizes
         )
 
         BEDGRAPH_BEDCLIP_BEDGRAPHTOBIGWIG_REVERSE (
-            BEDTOOLS_GENOMECOV_REV.out.genomecov,
+            ch_bedgraph_reverse,
             ch_chrom_sizes
         )
 
         BEDGRAPH_BEDCLIP_BEDGRAPHTOBIGWIG_COMBINED (
-            BEDTOOLS_GENOMECOV_COMBINED.out.genomecov,
+            ch_bedgraph_combined,
             ch_chrom_sizes
         )
     }
