@@ -39,7 +39,7 @@ jobs:
           grep -A4 "withName:SORTMERNA'* *{" resolved.config
 
   test-prepare-genome:
-    name: Run prepare-genome wrapper (${{ matrix.script }}, Nextflow ${{ matrix.NXF_VER }})
+    name: Run prepare-genome wrapper (Nextflow ${{ matrix.NXF_VER }})
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -47,9 +47,6 @@ jobs:
         NXF_VER:
           - "25.10.4"
           - "latest-everything"
-        script:
-          - "prepare_genome.nf"
-          - "flow/wrappers/prepare_genome.nf"
     steps:
       - name: Check out pipeline code
         uses: actions/checkout@v4
@@ -61,7 +58,7 @@ jobs:
 
       - name: Run wrapper with test data
         run: |
-          nextflow run ${GITHUB_WORKSPACE}/${{ matrix.script }} -profile test,docker -c ./flow/conf/test_wrapper.config --save_reference --outdir ./results
+          nextflow run ${GITHUB_WORKSPACE}/prepare_genome.nf -profile test,docker -c ./flow/conf/test_wrapper.config --save_reference --outdir ./results
 
       - name: Outputs named in flow/schema/prepare_genome.json were produced
         run: |
