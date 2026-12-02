@@ -943,7 +943,7 @@
                 },
                 "publish_dir_mode": {
                     "type": "string",
-                    "default": "copy",
+                    "default": "symlink",
                     "description": "Method used to save pipeline results to output directory.",
                     "help_text": "Controls how files are saved to the output directory through Nextflow's `publishDir` directive. See the [Nextflow documentation](https://www.nextflow.io/docs/latest/process.html#publishdir) for available options.",
                     "fa_icon": "fas fa-copy",
