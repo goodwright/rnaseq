@@ -1,47 +1,67 @@
+// Copyright (c) the nf-core community under an open-source MIT license.
+// See https://github.com/nf-core/modules for full license, file patching instructions and upstream contributing.
+
 process SALMON_INDEX {
-    tag "$transcript_fasta"
+    tag "$meta.id"
     label "process_medium"
 
-    conda "bioconda::salmon=1.10.1"
-    container "${ workflow.containerEngine == 'singularity' && !task.ext.singularity_pull_docker_container ?
-        'https://depot.galaxyproject.org/singularity/salmon:1.10.1--h7e5ed60_0' :
-        'biocontainers/salmon:1.10.1--h7e5ed60_0' }"
+    conda "${moduleDir}/environment.yml"
+    container "${workflow.containerEngine in ['singularity', 'apptainer'] && !task.ext.singularity_pull_docker_container
+        ? 'https://community-cr-prod.seqera.io/docker/registry/v2/blobs/sha256/f3/f3f26f40dd50f421afb6797d09e75aac5baaa7aa715f2d4190e865168b0a6163/data'
+        : 'community.wave.seqera.io/library/salmon:2.11.0--989e01c80144b039'}"
 
     input:
-    path genome_fasta
-    path transcript_fasta
+    tuple val(meta), path(transcript_fasta), path(genome_fasta)
 
     output:
-    path "salmon"      , emit: index
-    path "versions.yml", emit: versions
+    tuple val(meta), path("salmon"), emit: index
+    tuple val("${task.process}"), val('salmon'), eval("salmon --version | sed 's/salmon //'"), emit: versions_salmon, topic: versions
 
     when:
     task.ext.when == null || task.ext.when
 
     script:
     def args = task.ext.args ?: ''
-    def get_decoy_ids = "grep '^>' $genome_fasta | cut -d ' ' -f 1 | cut -d \$'\\t' -f 1 > decoys.txt"
-    def gentrome      = "gentrome.fa"
-    if (genome_fasta.endsWith('.gz')) {
-        get_decoy_ids = "grep '^>' <(gunzip -c $genome_fasta) | cut -d ' ' -f 1 | cut -d \$'\\t' -f 1 > decoys.txt"
-        gentrome      = "gentrome.fa.gz"
+    def decoys = ''
+    def fasta = transcript_fasta
+    if (genome_fasta) {
+        if ("${genome_fasta}".endsWith('.gz')) {
+            genome_fasta = "<(gunzip -c ${genome_fasta})"
+        }
+        decoys='-d decoys.txt'
+        fasta='gentrome.fa'
+    }
+    if ("${transcript_fasta}".endsWith('.gz')) {
+        transcript_fasta = "<(gunzip -c ${transcript_fasta})"
     }
     """
-    $get_decoy_ids
-    sed -i.bak -e 's/>//g' decoys.txt
-    cat $transcript_fasta $genome_fasta > $gentrome
+    if [ -n '$genome_fasta' ]; then
+        grep '^>' $genome_fasta | cut -d ' ' -f 1 | cut -d \$'\\t' -f 1 | sed 's/>//g' > decoys.txt
+        cat $transcript_fasta $genome_fasta > $fasta
+    fi
 
     salmon \\
         index \\
         --threads $task.cpus \\
-        -t $gentrome \\
-        -d decoys.txt \\
+        -t $fasta \\
+        $decoys \\
         $args \\
         -i salmon
+    """
 
-    cat <<-END_VERSIONS > versions.yml
-    "${task.process}":
-        salmon: \$(echo \$(salmon --version) | sed -e "s/salmon //g")
-    END_VERSIONS
+    stub:
+    """
+    mkdir salmon
+    touch salmon/duplicate_clusters.tsv
+    touch salmon/index.ctab
+    touch salmon/index.ectab
+    touch salmon/index.refinfo
+    touch salmon/index.ssi
+    touch salmon/index.ssi.mphf
+    touch salmon/index.tct
+    touch salmon/index.tdct
+    touch salmon/info.json
+    touch salmon/refseq.bin
+    touch salmon/refseq_offsets.json
     """
 }

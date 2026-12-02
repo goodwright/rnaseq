@@ -1,5 +1,7 @@
 #!/usr/bin/env Rscript
 
+# Written by Harshil Patel and Gavin Kelly and released under the MIT license.
+
 ################################################
 ################################################
 ## REQUIREMENTS                               ##
@@ -53,11 +55,23 @@ if (is.null(opt$count_file)){
 ################################################
 ################################################
 
-count.table           <- read.delim(file=opt$count_file,header=TRUE, row.names=NULL)
+count.table           <- read.delim(file=opt$count_file,header=TRUE, row.names=NULL, check.names=FALSE)
 rownames(count.table) <- count.table[,opt$id_col]
 count.table           <- count.table[,opt$count_col:ncol(count.table),drop=FALSE]
 colnames(count.table) <- gsub(opt$sample_suffix,"",colnames(count.table))
 colnames(count.table) <- gsub(pattern='\\.$', replacement='', colnames(count.table))
+
+# A library with no quantified reads gives an all-zero column, which length
+# scaling turns into all NA; DESeq2 accepts neither.
+empty.samples <- colnames(count.table)[sapply(count.table, function(x) any(is.na(x)) || all(x == 0))]
+if (length(empty.samples) > 0) {
+    warning(paste("Excluding samples with no quantified reads:", paste(empty.samples, collapse=", ")), call.=FALSE)
+    count.table <- count.table[, !colnames(count.table) %in% empty.samples, drop=FALSE]
+}
+if (ncol(count.table) == 0) {
+    warning("No samples with quantified reads; skipping DESeq2 QC.", call.=FALSE)
+    quit(save = "no", status = 0, runLast = FALSE)
+}
 
 ################################################
 ################################################
@@ -74,7 +88,7 @@ samples.vec     <- colnames(count.table)
 name_components <- strsplit(samples.vec, "_")
 n_components    <- length(name_components[[1]])
 decompose       <- n_components!=1 && all(sapply(name_components, length)==n_components)
-coldata         <- data.frame(samples.vec, sample=samples.vec, row.names=1)
+coldata         <- data.frame(sample=samples.vec, row.names=samples.vec)
 if (decompose) {
     groupings        <- as.data.frame(lapply(1:n_components, function(i) sapply(name_components, "[[", i)))
     n_distinct       <- sapply(groupings, function(grp) length(unique(grp)))
@@ -90,7 +104,8 @@ if (decompose) {
 DDSFile <- paste(opt$outprefix,".dds.RData",sep="")
 
 counts  <- count.table[,samples.vec,drop=FALSE]
-dds     <- DESeqDataSetFromMatrix(countData=round(counts), colData=coldata, design=~ 1)
+# `design=~1` creates intercept-only model, equivalent to setting `blind=TRUE` for transformation.
+dds     <- DESeqDataSetFromMatrix(countData=round(counts), colData=coldata, design=~1)
 dds     <- estimateSizeFactors(dds)
 if (min(dim(count.table))<=1)  { # No point if only one sample, or one gene
     save(dds,file=DDSFile)

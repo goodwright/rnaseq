@@ -122,7 +122,7 @@
                     "pattern": "bed",
                     "required": false,
                     "execution_output": {
-                        "process": "GTF2BED",
+                        "process": "EAUTILS_GTF2BED",
                         "pattern": "\\.bed$"
                     },
                     "description": "BED file containing gene intervals. This will be created from the GTF file if not specified."
@@ -418,16 +418,31 @@
             "params": {
                 "remove_ribo_rna": {
                     "name": "Remove Ribo RNA",
-                    "description": "Enable the removal of reads derived from ribosomal RNA using SortMeRNA.",
+                    "description": "Enable the removal of reads derived from ribosomal RNA, with the tool chosen below.",
                     "type": "boolean",
+                    "required": false
+                },
+                "ribo_removal_tool": {
+                    "name": "Ribo RNA removal tool",
+                    "description": "Tool used when 'Remove Ribo RNA' is on. 'sortmerna' and 'bowtie2' filter against the sequences in the Ribo Database Manifest; 'ribodetector' predicts rRNA reads without a reference.",
+                    "type": "string",
+                    "default": "sortmerna",
+                    "valid": ["sortmerna", "ribodetector", "bowtie2"],
                     "required": false
                 },
                 "ribo_database_manifest": {
                     "name": "Ribo Database Manifest",
-                    "description": "Text file containing paths to fasta files (one per line) that will be used to create the database for SortMeRNA.",
+                    "description": "Text file containing paths to fasta files (one per line) that will be used to create the rRNA database for SortMeRNA or Bowtie2.",
                     "type": "string",
                     "default": "./assets/rrna-db-defaults.txt",
                     "required": false
+                },
+                "bowtie2_rrna_index": {
+                    "name": "Bowtie2 rRNA Index",
+                    "type": "data",
+                    "pattern": "",
+                    "required": false,
+                    "description": "A pre-built Bowtie2 index of rRNA sequences (directory or tar.gz), used when the removal tool is 'bowtie2'. If not given, the index is built from the Ribo Database Manifest in each run."
                 },
                 "save_non_ribo_reads": {
                     "name": "Save non-ribo Reads",
@@ -480,7 +495,7 @@
                 "skip_dupradar": {
                     "name": "Skip dupRadar",
                     "description": "Skip dupRadar.",
-                    "type": "string"
+                    "type": "boolean"
                 },
                 "skip_qualimap": {
                     "name": "Skip Qualimap",
@@ -547,34 +562,40 @@
             "process": "BEDGRAPH_BEDCLIP_BEDGRAPHTOBIGWIG_REVERSE:UCSC_BEDGRAPHTOBIGWIG"
         },
         {
-            "name": "Salmon transcript TPM table",
-            "description": "Table containing transcript per million (TPM) quantified transcripts per sample.",
+            "name": "Bigwig both strands",
+            "description": "Genome-wide coverage bigwig to be viewed in genome browser. Contains reads mapping to either strand.",
+            "filetype": "bigWig",
+            "process": "BEDGRAPH_BEDCLIP_BEDGRAPHTOBIGWIG_COMBINED:UCSC_BEDGRAPHTOBIGWIG"
+        },
+        {
+            "name": "Transcript TPM table",
+            "description": "Table containing transcript per million (TPM) quantified transcripts per sample, from Salmon (salmon.merged.*) or RSEM (rsem.merged.*) depending on the aligner.",
             "pattern": "transcript_tpm.tsv$",
-            "process": "SALMON_TXIMPORT"
+            "process": "TXIMETA_TXIMPORT"
         },
         {
-            "name": "Salmon transcript raw counts for downstream analysis",
-            "description": "RDS file containing transcript raw counts per sample.",
+            "name": "Transcript-level SummarizedExperiment for downstream analysis",
+            "description": "RDS file holding one SummarizedExperiment with transcript counts, lengths and TPM per sample.",
             "filetype": "rds",
-            "process": "SALMON_SE_TRANSCRIPT"
+            "process": "SE_TRANSCRIPT_UNIFIED"
         },
         {
-            "name": "Salmon gene TPM table",
-            "description": "Table containing transcript per million (TPM) quantified genes per sample.",
+            "name": "Gene TPM table",
+            "description": "Table containing transcript per million (TPM) quantified genes per sample, from Salmon (salmon.merged.*) or RSEM (rsem.merged.*) depending on the aligner.",
             "pattern": "gene_tpm.tsv$",
-            "process": "SALMON_TXIMPORT"
+            "process": "TXIMETA_TXIMPORT"
         },
         {
-            "name": "Salmon gene raw counts for DeSeq2",
-            "description": "RDS file containing gene raw counts per sample.",
+            "name": "Gene-level SummarizedExperiment for DeSeq2",
+            "description": "RDS file holding one SummarizedExperiment with gene raw counts, scaled counts, lengths and TPM per sample.",
             "filetype": "rds",
-            "process": "SALMON_SE_GENE"
+            "process": "SE_GENE_UNIFIED"
         },
         {
             "name": "RSEM counts",
             "description": "Tables containing gene and transcript counts per sample as quantified by RSEM.",
             "filetype": "tsv",
-            "process": "RSEM_MERGE_COUNTS"
+            "process": "CUSTOM_RSEMMERGECOUNTS"
         }
     ]
 }
