@@ -470,6 +470,11 @@
                     "type": "boolean",
                     "default": true
                 },
+                "skip_linting": {
+                    "name": "Skip FASTQ checks",
+                    "description": "Skip the FASTQ validity checks (fq lint) that otherwise run on the raw reads, after trimming and after rRNA removal. They produce no output and read every file three times.",
+                    "type": "boolean"
+                },
                 "skip_bigwig": {
                     "name": "Skip bigwig",
                     "description": "Skip bigWig file creation.",
