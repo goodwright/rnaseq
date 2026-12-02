@@ -369,9 +369,10 @@
                 },
                 "extra_star_align_args": {
                     "name": "STAR arguments",
-                    "description": "Extra arguments to pass to STAR alignment command in addition to defaults defined by the pipeline.",
+                    "description": "Extra arguments to pass to STAR alignment command in addition to defaults defined by the pipeline; a value given here replaces the pipeline's value for the same option. The default adds the alignment options of the first AlphaGenome paper's splicing realignment, with the intron and mate-gap limits raised from its 1,000,000 to 1,250,000 because Ensembl 109 annotates introns of up to 1.24 Mb in human and mouse (KCNIP4, ROBO2, WWOX, ASIC2, Lsamp). Unmapped reads are not written to the BAM.",
                     "type": "string",
-                    "required": false
+                    "required": false,
+                    "default": "--alignSJoverhangMin 8 --outFilterMismatchNmax 999 --outFilterMismatchNoverReadLmax 0.04 --alignIntronMin 20 --alignIntronMax 1250000 --alignMatesGapMax 1250000"
                 },
                 "extra_salmon_quant_args": {
                     "name": "Salmon quant arguments",
