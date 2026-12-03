@@ -122,7 +122,7 @@
                     "pattern": "bed",
                     "required": false,
                     "execution_output": {
-                        "process": "GTF2BED",
+                        "process": "EAUTILS_GTF2BED",
                         "pattern": "\\.bed$"
                     },
                     "description": "BED file containing gene intervals. This will be created from the GTF file if not specified."
@@ -369,9 +369,10 @@
                 },
                 "extra_star_align_args": {
                     "name": "STAR arguments",
-                    "description": "Extra arguments to pass to STAR alignment command in addition to defaults defined by the pipeline.",
+                    "description": "Extra arguments to pass to STAR alignment command in addition to defaults defined by the pipeline; a value given here replaces the pipeline's value for the same option. The default adds the alignment options of the first AlphaGenome paper's splicing realignment, with the intron and mate-gap limits raised from its 1,000,000 to 3,000,000, a little above the longest intron Ensembl 109 annotates (2.91 Mb, mouse Fgfr2; the longest human one is 1.24 Mb). Unmapped reads are not written to the BAM.",
                     "type": "string",
-                    "required": false
+                    "required": false,
+                    "default": "--alignSJoverhangMin 8 --outFilterMismatchNmax 999 --outFilterMismatchNoverReadLmax 0.04 --alignIntronMin 20 --alignIntronMax 3000000 --alignMatesGapMax 3000000"
                 },
                 "extra_salmon_quant_args": {
                     "name": "Salmon quant arguments",
@@ -418,16 +419,31 @@
             "params": {
                 "remove_ribo_rna": {
                     "name": "Remove Ribo RNA",
-                    "description": "Enable the removal of reads derived from ribosomal RNA using SortMeRNA.",
+                    "description": "Enable the removal of reads derived from ribosomal RNA, with the tool chosen below.",
                     "type": "boolean",
+                    "required": false
+                },
+                "ribo_removal_tool": {
+                    "name": "Ribo RNA removal tool",
+                    "description": "Tool used when 'Remove Ribo RNA' is on. 'sortmerna' and 'bowtie2' filter against the sequences in the Ribo Database Manifest; 'ribodetector' predicts rRNA reads without a reference.",
+                    "type": "string",
+                    "default": "sortmerna",
+                    "valid": ["sortmerna", "ribodetector", "bowtie2"],
                     "required": false
                 },
                 "ribo_database_manifest": {
                     "name": "Ribo Database Manifest",
-                    "description": "Text file containing paths to fasta files (one per line) that will be used to create the database for SortMeRNA.",
+                    "description": "Text file containing paths to fasta files (one per line) that will be used to create the rRNA database for SortMeRNA or Bowtie2.",
                     "type": "string",
-                    "default": "./assets/rrna-db-defaults.txt",
+                    "default": "./workflows/rnaseq/assets/rrna-db-defaults.txt",
                     "required": false
+                },
+                "bowtie2_rrna_index": {
+                    "name": "Bowtie2 rRNA Index",
+                    "type": "data",
+                    "pattern": "",
+                    "required": false,
+                    "description": "A pre-built Bowtie2 index of rRNA sequences (a directory, not a tar.gz), used when the removal tool is 'bowtie2'. If not given, the index is built from the Ribo Database Manifest in each run."
                 },
                 "save_non_ribo_reads": {
                     "name": "Save non-ribo Reads",
@@ -454,10 +470,27 @@
                     "type": "boolean",
                     "default": true
                 },
+                "skip_linting": {
+                    "name": "Skip FASTQ checks",
+                    "description": "Skip the FASTQ validity checks (fq lint) that otherwise run on the raw reads, after trimming and after rRNA removal. They produce no output and read every file three times.",
+                    "type": "boolean"
+                },
                 "skip_bigwig": {
                     "name": "Skip bigwig",
                     "description": "Skip bigWig file creation.",
                     "type": "boolean"
+                },
+                "bigwig_unique_reads": {
+                    "name": "Bigwigs from unique reads only",
+                    "description": "Make the bigWig files from uniquely mapped reads only, the way ENCODE makes its 'signal of unique reads' tracks. Turn off for coverage of all alignments, including multi-mapped reads.",
+                    "type": "boolean",
+                    "default": true
+                },
+                "bigwig_normalise": {
+                    "name": "Normalised bigwigs",
+                    "description": "With unique-read bigWigs, also write a copy of each scaled to 1 million reads of 100 nt ('.unique.norm' in the file name).",
+                    "type": "boolean",
+                    "default": true
                 },
                 "skip_stringtie": {
                     "name": "Skip stringtie",
@@ -480,7 +513,7 @@
                 "skip_dupradar": {
                     "name": "Skip dupRadar",
                     "description": "Skip dupRadar.",
-                    "type": "string"
+                    "type": "boolean"
                 },
                 "skip_qualimap": {
                     "name": "Skip Qualimap",
@@ -535,46 +568,52 @@
             "process": "MULTIQC"
         },
         {
-            "name": "Normalised bigwig fwd",
-            "description": "Genome-wide coverage bigwig to be viewed in genome browser. Contains reads mapping to fwd strand.",
+            "name": "Bigwig forward strand",
+            "description": "Genome-wide coverage bigwig to be viewed in genome browser. Contains reads mapping to fwd strand. With unique-read bigWigs on, '.unique' files hold read counts of uniquely mapped reads and '.unique.norm' files the same scaled to 1 million reads of 100 nt.",
             "filetype": "bigWig",
             "process": "BEDGRAPH_BEDCLIP_BEDGRAPHTOBIGWIG_FORWARD:UCSC_BEDGRAPHTOBIGWIG"
         },
         {
-            "name": "Normalised bigwig rev",
-            "description": "Genome-wide coverage bigwig to be viewed in genome browser. Contains reads mapping to rev strand.",
+            "name": "Bigwig reverse strand",
+            "description": "Genome-wide coverage bigwig to be viewed in genome browser. Contains reads mapping to rev strand. With unique-read bigWigs on, '.unique' files hold read counts of uniquely mapped reads and '.unique.norm' files the same scaled to 1 million reads of 100 nt.",
             "filetype": "bigWig",
             "process": "BEDGRAPH_BEDCLIP_BEDGRAPHTOBIGWIG_REVERSE:UCSC_BEDGRAPHTOBIGWIG"
         },
         {
-            "name": "Salmon transcript TPM table",
-            "description": "Table containing transcript per million (TPM) quantified transcripts per sample.",
+            "name": "Bigwig both strands",
+            "description": "Genome-wide coverage bigwig to be viewed in genome browser. Contains reads mapping to either strand. With unique-read bigWigs on, '.unique' files hold read counts of uniquely mapped reads and '.unique.norm' files the same scaled to 1 million reads of 100 nt.",
+            "filetype": "bigWig",
+            "process": "BEDGRAPH_BEDCLIP_BEDGRAPHTOBIGWIG_COMBINED:UCSC_BEDGRAPHTOBIGWIG"
+        },
+        {
+            "name": "Transcript TPM table",
+            "description": "Table containing transcript per million (TPM) quantified transcripts per sample, from Salmon (salmon.merged.*) or RSEM (rsem.merged.*) depending on the aligner.",
             "pattern": "transcript_tpm.tsv$",
-            "process": "SALMON_TXIMPORT"
+            "process": "TXIMETA_TXIMPORT"
         },
         {
-            "name": "Salmon transcript raw counts for downstream analysis",
-            "description": "RDS file containing transcript raw counts per sample.",
+            "name": "Transcript-level SummarizedExperiment for downstream analysis",
+            "description": "RDS file holding one SummarizedExperiment with transcript counts, lengths and TPM per sample.",
             "filetype": "rds",
-            "process": "SALMON_SE_TRANSCRIPT"
+            "process": "SE_TRANSCRIPT_UNIFIED"
         },
         {
-            "name": "Salmon gene TPM table",
-            "description": "Table containing transcript per million (TPM) quantified genes per sample.",
+            "name": "Gene TPM table",
+            "description": "Table containing transcript per million (TPM) quantified genes per sample, from Salmon (salmon.merged.*) or RSEM (rsem.merged.*) depending on the aligner.",
             "pattern": "gene_tpm.tsv$",
-            "process": "SALMON_TXIMPORT"
+            "process": "TXIMETA_TXIMPORT"
         },
         {
-            "name": "Salmon gene raw counts for DeSeq2",
-            "description": "RDS file containing gene raw counts per sample.",
+            "name": "Gene-level SummarizedExperiment for DeSeq2",
+            "description": "RDS file holding one SummarizedExperiment with gene raw counts, scaled counts, lengths and TPM per sample.",
             "filetype": "rds",
-            "process": "SALMON_SE_GENE"
+            "process": "SE_GENE_UNIFIED"
         },
         {
             "name": "RSEM counts",
             "description": "Tables containing gene and transcript counts per sample as quantified by RSEM.",
             "filetype": "tsv",
-            "process": "RSEM_MERGE_COUNTS"
+            "process": "CUSTOM_RSEMMERGECOUNTS"
         }
     ]
 }

@@ -1,5 +1,5 @@
 name: goodwright CI
-# This workflow runs goodwright specific tests
+# This workflow runs goodwright specific tests of the Flow layer (flow/, prepare_genome.nf)
 on:
   push:
     branches:
@@ -16,54 +16,159 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  test-prepare-genome:
-    name: Run prepare-genome wrapper
-    # Only run on push if this is the nf-core dev branch (merged PRs)
-    if: "${{ github.event_name != 'push' || (github.event_name == 'push' && github.repository == 'nf-core/rnaseq') }}"
+  check-flow-schema:
+    name: Check Flow schemas against the pipeline
     runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        NXF_VER:
-          - "23.04.0"
-          - "latest-everything"
     steps:
       - name: Check out pipeline code
-        uses: actions/checkout@v3
+        uses: actions/checkout@v4
+
+      - name: Parameters and process names in the Flow schemas exist in the pipeline
+        run: python3 flow/schema/check_flow_schema.py
 
       - name: Install Nextflow
-        uses: nf-core/setup-nextflow@v1
+        uses: nf-core/setup-nextflow@v2
+        with:
+          version: "25.04.3"
+
+      - name: Configuration parses and carries the Flow settings
+        run: |
+          nextflow config -profile test,docker ${GITHUB_WORKSPACE} > resolved.config
+          grep -E "publish_dir_mode *= *'symlink'" resolved.config
+
+  check-resources:
+    name: Requested resources in a stub run (Nextflow 25.04.3)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out pipeline code
+        uses: actions/checkout@v4
+
+      - name: Install Nextflow
+        uses: nf-core/setup-nextflow@v2
+        with:
+          version: "25.04.3"
+
+      # Stub tasks write empty files, so samples only get past the trimmed-read filter with
+      # --min_trimmed_reads 0, and steps after rRNA removal may not cope with empty inputs.
+      # Only the trace of what each task requested is used, so the exit status is reported, not enforced.
+      - name: Stub run with SortMeRNA rRNA removal
+        run: |
+          nextflow run ${GITHUB_WORKSPACE}/main.nf -profile test,docker -stub -c ./flow/conf/test_resources.config --remove_ribo_rna --min_trimmed_reads 0 --skip_bbsplit --skip_alignment --skip_pseudo_alignment --outdir ./results || echo "stub run exited with status $?"
+
+      - name: Requests of TRIMGALORE and SORTMERNA are the ones in flow/conf/resources.config
+        run: |
+          trace=$(ls results/pipeline_info/execution_trace_*.txt)
+          # columns: task_id name status exit attempt cpus memory time
+          cut -f2,6,7,8 "$trace" | sed -E 's/ \([^\t]*\)//' | sort -u | column -t -s $'\t'
+          awk -F'\t' '$2 ~ /:TRIMGALORE \(/ { n++; if ($6 != 1 || $7 != "4 GB") bad++ } END { exit !(n > 0 && bad == 0) }' "$trace"
+          awk -F'\t' '$2 ~ /:SORTMERNA \(/ { n++; if ($6 != 6 || $7 != "36 GB") bad++ } END { exit !(n > 0 && bad == 0) }' "$trace"
+
+  test-prepare-genome:
+    name: Run prepare-genome wrapper (Nextflow ${{ matrix.NXF_VER }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        NXF_VER:
+          - "25.04.3"
+    steps:
+      - name: Check out pipeline code
+        uses: actions/checkout@v4
+
+      - name: Install Nextflow
+        uses: nf-core/setup-nextflow@v2
         with:
           version: "${{ matrix.NXF_VER }}"
 
-      - name: Hash Github Workspace
-        id: hash_workspace
+      - name: Run wrapper with test data
         run: |
-          echo "digest=$(echo RNA_3.10.1_${{ github.workspace }} | md5sum | cut -c 1-25)" >> $GITHUB_OUTPUT
+          nextflow run ${GITHUB_WORKSPACE}/prepare_genome.nf -profile test,docker -c ./flow/conf/test_wrapper.config --save_reference --outdir ./results
 
-      - name: Cache test data
-        id: cache-testdata
-        uses: actions/cache@v3
-        with:
-          path: test-datasets/
-          key: ${{ steps.hash_workspace.outputs.digest }}
-
-      - name: Check out test data
-        if: steps.cache-testdata.outputs.cache-hit != 'true'
-        uses: actions/checkout@v3
-        with:
-          repository: nf-core/test-datasets
-          ref: rnaseq3
-          path: test-datasets/
-
-      - name: Replace remote paths in samplesheets
+      - name: Outputs named in flow/schema/prepare_genome.json were produced
         run: |
-          for f in ${{ github.workspace }}/test-datasets/samplesheet/v3.10/*.csv; do
-            sed -i "s=https://raw.githubusercontent.com/nf-core/test-datasets/rnaseq/=${{ github.workspace }}/test-datasets/=g" $f
-            echo "========== $f ============"
-            cat $f
-            echo "========================================"
-          done;
+          find -L results -maxdepth 3 | sort
+          test -d results/genome/index/star
+          test -d results/genome/index/rsem
+          test -d results/genome/index/salmon
+          test -d results/genome/index/hisat2
+          ls results/genome/index/*.splice_sites.txt
+          ls results/genome/*.bed
+          ls results/genome/*transcripts.fa
+
+  test-rnaseq-bowtie2-rrna:
+    name: Run RNA-Seq with Bowtie2 rRNA removal (Nextflow ${{ matrix.NXF_VER }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        NXF_VER:
+          - "25.04.3"
+    steps:
+      - name: Check out pipeline code
+        uses: actions/checkout@v4
+
+      - name: Install Nextflow
+        uses: nf-core/setup-nextflow@v2
+        with:
+          version: "${{ matrix.NXF_VER }}"
 
       - name: Run pipeline with test data
         run: |
-          nextflow run ${GITHUB_WORKSPACE}/flow/wrappers/prepare_genome.nf -profile test_cache,docker -c ./flow/conf/test_wrapper.config --outdir ./results
+          nextflow run ${GITHUB_WORKSPACE}/main.nf -profile test,docker -c ./flow/conf/test_trace.config --remove_ribo_rna --ribo_removal_tool bowtie2 --save_reference --outdir ./results
+
+      - name: Outputs named in flow/schema/rnaseq.json were produced
+        run: |
+          find -L results -maxdepth 2 | sort
+          ls results/multiqc/star_salmon/*.html
+          ls results/star_salmon/bigwig/*.forward.bigWig
+          ls results/star_salmon/bigwig/*.reverse.bigWig
+          ls results/star_salmon/salmon.merged.gene_tpm.tsv
+          ls results/star_salmon/salmon.merged.transcript_tpm.tsv
+          ls results/star_salmon/salmon.merged.gene.SummarizedExperiment.rds
+          ls results/star_salmon/salmon.merged.transcript.SummarizedExperiment.rds
+          ls results/bowtie2_rrna/*.log
+          # The Flow layer publishes outputs as symlinks into the work directory
+          test -L results/star_salmon/salmon.merged.gene_tpm.tsv
+
+      # The test profile caps every request at 4 CPUs and 15 GB, so only CPU requests below 4
+      # can be told apart from the upstream ones (6) here.
+      - name: QC steps request the CPUs set in flow/conf/resources.config
+        run: |
+          trace=$(ls results/pipeline_info/execution_trace_*.txt)
+          # columns: task_id name status exit attempt cpus memory time
+          cut -f2,6,7 "$trace" | sed -E 's/ \([^\t]*\)//' | sort -u | column -t -s $'\t'
+          awk -F'\t' '$2 ~ /:TRIMGALORE \(/ { n++; if ($6 != 1) bad++ } END { exit !(n > 0 && bad == 0) }' "$trace"
+          awk -F'\t' '$2 ~ /:SAMTOOLS_SORT \(/ { n++; if ($6 != 2 || $7 != "12 GB") bad++ } END { exit !(n > 0 && bad == 0) }' "$trace"
+          awk -F'\t' '$2 ~ /:SAMTOOLS_SORT_QUALIMAP \(/ { n++; if ($6 != 3 || $7 != "12 GB") bad++ } END { exit !(n > 0 && bad == 0) }' "$trace"
+          awk -F'\t' '$2 ~ /:SUBREAD_FEATURECOUNTS \(/ { n++; if ($6 != 2 || $7 != "12 GB") bad++ } END { exit !(n > 0 && bad == 0) }' "$trace"
+          awk -F'\t' '$2 ~ /:SAMTOOLS_VIEW_BOWTIE2 \(/ { n++; if ($6 != 1) bad++ } END { exit !(n > 0 && bad == 0) }' "$trace"
+          awk -F'\t' '$2 ~ /:PICARD_MARKDUPLICATES \(/ { n++; if ($6 != 2) bad++ } END { exit !(n > 0 && bad == 0) }' "$trace"
+          awk -F'\t' '$2 ~ /:QUALIMAP_RNASEQ \(/ { n++; if ($6 != 2) bad++ } END { exit !(n > 0 && bad == 0) }' "$trace"
+          awk -F'\t' '$2 ~ /:RSEQC_READDISTRIBUTION \(/ { n++; if ($6 != 1 || $7 != "6 GB") bad++ } END { exit !(n > 0 && bad == 0) }' "$trace"
+          awk -F'\t' '$2 ~ /:RSEQC_INFEREXPERIMENT \(/ { n++; if ($6 != 2 || $7 != "6 GB") bad++ } END { exit !(n > 0 && bad == 0) }' "$trace"
+
+      # --bowtie2_rrna_index is backported from a later nf-core/rnaseq release
+      - name: Run again with the Bowtie2 rRNA index built above
+        run: |
+          index=$(realpath results/bowtie2_rrna/index/bowtie2)
+          nextflow run ${GITHUB_WORKSPACE}/main.nf -profile test,docker -resume --remove_ribo_rna --ribo_removal_tool bowtie2 --bowtie2_rrna_index "$index" --skip_alignment --outdir ./results_prebuilt
+
+      - name: The index was used, not rebuilt
+        run: |
+          trace=$(ls results_prebuilt/pipeline_info/execution_trace_*.txt)
+          grep ":FASTQ_REMOVE_RRNA:" "$trace" | cut -f3-5
+          if grep -q ":FASTQ_REMOVE_RRNA:BOWTIE2_BUILD" "$trace"; then echo "the index was rebuilt"; exit 1; fi
+          grep ":FASTQ_REMOVE_RRNA:BOWTIE2_ALIGN" "$trace" | grep -q COMPLETED
+          ls results_prebuilt/bowtie2_rrna/*.log
+
+      # Flow: bigWigs from uniquely mapped reads (STAR signal), raw and normalised
+      - name: Run again with unique-read bigWigs
+        run: |
+          nextflow run ${GITHUB_WORKSPACE}/main.nf -profile test,docker -resume -c ./flow/conf/test_trace.config --remove_ribo_rna --ribo_removal_tool bowtie2 --save_reference --bigwig_unique_reads --bigwig_normalise --outdir ./results_unique
+
+      - name: Unique-read bigWigs have the right strands and scale
+        run: |
+          ls -l results_unique/star_salmon/bigwig/
+          cat results_unique/star_salmon/bigwig/*.unique.norm_factor.tsv
+          python3 -m pip install --quiet pyBigWig numpy
+          python3 flow/tests/check_unique_bigwigs.py results/star_salmon/bigwig results_unique/star_salmon/bigwig

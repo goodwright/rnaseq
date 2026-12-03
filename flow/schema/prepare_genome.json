@@ -62,7 +62,7 @@
         {
             "name": "Gene BED annotation",
             "description": "An annotation of the genome's genes, generated from the GTF.",
-            "process": "GTF2BED",
+            "process": "EAUTILS_GTF2BED",
             "filetype": "bed"
         },
         {
@@ -97,7 +97,7 @@
         },
         {
             "name": "HISAT2 Splicesites",
-            "description": "A genome index which HISAT2 can align reads to.",
+            "description": "Splice sites extracted from the GTF, used by HISAT2.",
             "process": "HISAT2_EXTRACTSPLICESITES",
             "filetype": "txt"
         }
